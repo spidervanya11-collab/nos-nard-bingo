@@ -141,39 +141,60 @@ document.getElementById('saveImageBtn').onclick=async()=>{
   btn.textContent='Сохранить фото';
  }
 };
-document.getElementById('shareImageBtn').onclick=()=>{
+async function copyBingoLink(){
+ const link=location.href;
+ try{
+  if(navigator.clipboard && window.isSecureContext){
+   await navigator.clipboard.writeText(link);
+   toast('Ссылка на бинго скопирована! 💜');
+   return true;
+  }
+ }catch(err){console.warn('Clipboard API unavailable',err)}
+ try{
+  const field=document.createElement('textarea');
+  field.value=link;field.setAttribute('readonly','');
+  field.style.position='fixed';field.style.opacity='0';field.style.left='-9999px';
+  document.body.appendChild(field);field.focus();field.select();field.setSelectionRange(0,field.value.length);
+  const ok=document.execCommand('copy');field.remove();
+  if(ok){toast('Ссылка на бинго скопирована! 💜');return true;}
+ }catch(err){console.warn('Legacy copy failed',err)}
+ toast('Не удалось скопировать автоматически. Скопируй адрес сайта из строки браузера.');
+ return false;
+}
+document.getElementById('shareImageBtn').onclick=async()=>{
  const dataUrl=window.latestBingoDataUrl;
  if(!dataUrl){toast('Сначала создай фото бинго');return}
+ const link=location.href;
  try{
-  // Convert the PNG synchronously so the share menu is opened directly from the tap.
+  // Share the PNG when the phone/browser supports file sharing.
   const parts=dataUrl.split(',');
   const binary=atob(parts[1]);
   const bytes=new Uint8Array(binary.length);
   for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);
   const file=new File([bytes],window.latestBingoFilename||'nos-nard-bingo-2026.png',{type:'image/png'});
   if(navigator.share && navigator.canShare && navigator.canShare({files:[file]})){
-   navigator.share({files:[file],title:'Nos Nard — Бинго 2026',text:'Моё бинго 2026 💜'})
-    .catch(err=>{if(err.name!=='AbortError'){console.error(err);toast('Не удалось поделиться фото')}});
-   return;
+   try{
+    await navigator.share({files:[file],title:'Nos Nard — Бинго 2026',text:'Моё бинго 2026 💜'});
+    return;
+   }catch(err){
+    if(err && err.name==='AbortError')return;
+    console.warn('Image sharing failed; trying link sharing',err);
+   }
   }
+  // Otherwise share the app URL. If the share sheet is unavailable, copy the URL.
   if(navigator.share){
-   navigator.share({title:'Nos Nard — Бинго 2026',text:'Моё бинго 2026 💜',url:location.href})
-    .catch(err=>{if(err.name!=='AbortError'){console.error(err);toast('Не удалось открыть меню «Поделиться»')}});
-   toast('Отправка фото не поддерживается этим браузером — отправлена ссылка на бинго');
-   return;
+   try{
+    await navigator.share({title:'Nos Nard — Бинго 2026',text:'Моё бинго 2026 💜',url:link});
+    return;
+   }catch(err){
+    if(err && err.name==='AbortError')return;
+    console.warn('Link sharing failed; copying link',err);
+   }
   }
-  // Fallback: open the generated picture so it can be saved or shared manually.
-  const imageWindow=window.open();
-  if(imageWindow){
-   imageWindow.document.write('<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>Моё бинго 2026</title><img style="display:block;max-width:100%;height:auto;margin:auto" src="'+dataUrl+'" alt="Моё бинго 2026">');
-   imageWindow.document.close();
-   toast('Удерживай изображение, чтобы сохранить или поделиться');
-  }else{
-   toast('Браузер заблокировал окно. Разреши всплывающие окна или открой фото отдельно.');
-  }
+  await copyBingoLink();
  }catch(err){
   console.error(err);
-  toast('Не удалось открыть меню «Поделиться»');
+  await copyBingoLink();
  }
 };
 document.getElementById('closePreview').onclick=()=>{const m=document.getElementById('previewModal');m.classList.add('hidden');m.style.display='';};
