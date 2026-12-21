@@ -90,8 +90,6 @@ document.getElementById('exportBtn').onclick=()=>{
  x.fillStyle='#fff';x.textAlign='left';x.font=isLandscape?'600 15px Arial':'600 21px Arial';wrapText(x,t,cx+(isLandscape?42:58),cy+(isLandscape?21:27),cellW-(isLandscape?52:76),isLandscape?17:25);
  });
  const fy=startY+rows*(lineH+gap)+ (isLandscape?4:12);x.fillStyle='#cbb3e8';x.textAlign='center';x.font=isLandscape?'20px Arial':'22px Arial';x.fillText('Спасибо, 2026. Это был мой год 💜',w/2,fy+(isLandscape?22:25));x.font=isLandscape?'16px Arial':'17px Arial';x.fillText('Nos Nard',w/2,fy+(isLandscape?52:60));
- try{const url=c.toDataURL('image/png');const filename=`nos-nard-bingo-2026-${imageOrientation==='landscape'?'horizontal':'vertical'}.png`;document.getElementById('previewImage').src=url;window.latestBingoDataUrl=url;window.latestBingoFilename=filename;uploadedBingoUrl='';uploadPromise=null;uploadLatestBingo().then(()=>toast('Фото загружено и готово к сохранению')).catch(err=>{console.warn('Bingo upload:',err);toast('Фото готово; серверное сохранение пока недоступно')});const modal=document.getElementById('previewModal');modal.classList.remove('hidden');modal.style.display='flex';requestAnimationFrame(()=>{modal.scrollTop=0;document.getElementById('previewImage').scrollIntoView({block:'nearest',behavior:'smooth'});});}catch(err){console.error(err);toast('Не удалось подготовить фото. Попробуй ещё раз.')}
-};
 const BINGO_SERVER='https://nos-nard-bingo.spidervanya11.workers.dev';
 let uploadedBingoUrl='';
 let uploadPromise=null;
@@ -140,30 +138,34 @@ document.getElementById('saveImageBtn').onclick=async()=>{
  }finally{btn.disabled=false;btn.textContent='Сохранить фото'}
 };
 
-document.getElementById('shareImageBtn').onclick=async()=>{
- const dataUrl=window.latestBingoDataUrl;
- if(!dataUrl){toast('Сначала создай фото бинго');return}
- try{
-  // The image upload starts when the preview is generated, so this normally uses a ready URL.
-  const remoteUrl=await uploadLatestBingo();
-  const imageResponse=await fetch(remoteUrl);
-  if(!imageResponse.ok) throw new Error('Не удалось получить фото');
-  const blob=await imageResponse.blob();
-  const file=new File([blob],window.latestBingoFilename||'nos-nard-bingo-2026.png',{type:'image/png'});
-  if(navigator.share && navigator.canShare && navigator.canShare({files:[file]})){
-   await navigator.share({files:[file],title:'Моё Бинго 2026',text:'Моё Бинго 2026 💜'});
-  }else if(navigator.share){
-   await navigator.share({title:'Моё Бинго 2026',text:'Моё бинго 2026: '+remoteUrl});
-  }else{
-   await navigator.clipboard.writeText(remoteUrl);
-   toast('Ссылка на фото скопирована');
+document.getElementById('saveImageBtn').onclick=async()=>{
+  const dataUrl=window.latestBingoDataUrl;
+  if(!dataUrl){toast('Сначала создай фото бинго');return}
+
+  const btn=document.getElementById('saveImageBtn');
+  btn.disabled=true;
+  btn.textContent='Сохраняю…';
+
+  try{
+    const blob=await (await fetch(dataUrl)).blob();
+    const file=new File([blob],window.latestBingoFilename||'nos-nard-bingo-2026.png',{type:'image/png'});
+
+    if(navigator.share && navigator.canShare && navigator.canShare({files:[file]})){
+      await navigator.share({files:[file],title:'Моё Бинго 2026'});
+    }else{
+      const link=document.createElement('a');
+      const url=URL.createObjectURL(blob);
+      link.href=url;
+      link.download=window.latestBingoFilename||'nos-nard-bingo-2026.png';
+      link.click();
+      setTimeout(()=>URL.revokeObjectURL(url),120000);
+    }
+  }catch(err){
+    if(err.name!=='AbortError') toast('Не удалось сохранить фото');
+  }finally{
+    btn.disabled=false;
+    btn.textContent='Сохранить фото';
   }
- }catch(err){
-  if(!err||err.name!=='AbortError'){
-   console.error(err);
-   toast('Не удалось поделиться. Попробуй сначала сохранить фото.');
-  }
- }
 };
 document.getElementById('closePreview').onclick=()=>{const m=document.getElementById('previewModal');m.classList.add('hidden');m.style.display='';};
 document.getElementById('previewModal').addEventListener('click',e=>{if(e.target.id==='previewModal'){e.currentTarget.classList.add('hidden');e.currentTarget.style.display=''}});
