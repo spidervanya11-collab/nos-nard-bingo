@@ -90,68 +90,79 @@ document.getElementById('exportBtn').onclick=()=>{
  x.fillStyle='#fff';x.textAlign='left';x.font=isLandscape?'600 15px Arial':'600 21px Arial';wrapText(x,t,cx+(isLandscape?42:58),cy+(isLandscape?21:27),cellW-(isLandscape?52:76),isLandscape?17:25);
  });
  const fy=startY+rows*(lineH+gap)+ (isLandscape?4:12);x.fillStyle='#cbb3e8';x.textAlign='center';x.font=isLandscape?'20px Arial':'22px Arial';x.fillText('Спасибо, 2026. Это был мой год 💜',w/2,fy+(isLandscape?22:25));x.font=isLandscape?'16px Arial':'17px Arial';x.fillText('Nos Nard',w/2,fy+(isLandscape?52:60));
- try{const url=c.toDataURL('image/png');const filename=`nos-nard-bingo-2026-${imageOrientation==='landscape'?'horizontal':'vertical'}.png`;document.getElementById('previewImage').src=url;window.latestBingoDataUrl=url;window.latestBingoFilename=filename;const modal=document.getElementById('previewModal');modal.classList.remove('hidden');modal.style.display='flex';requestAnimationFrame(()=>{modal.scrollTop=0;document.getElementById('previewImage').scrollIntoView({block:'nearest',behavior:'smooth'});});}catch(err){console.error(err);toast('Не удалось подготовить фото. Попробуй ещё раз.')}
+ try{const url=c.toDataURL('image/png');const filename=`nos-nard-bingo-2026-${imageOrientation==='landscape'?'horizontal':'vertical'}.png`;document.getElementById('previewImage').src=url;window.latestBingoDataUrl=url;window.latestBingoFilename=filename;uploadedBingoUrl='';uploadPromise=null;uploadLatestBingo().then(()=>toast('Фото загружено и готово к сохранению')).catch(err=>{console.warn('Bingo upload:',err);toast('Фото готово; серверное сохранение пока недоступно')});const modal=document.getElementById('previewModal');modal.classList.remove('hidden');modal.style.display='flex';requestAnimationFrame(()=>{modal.scrollTop=0;document.getElementById('previewImage').scrollIntoView({block:'nearest',behavior:'smooth'});});}catch(err){console.error(err);toast('Не удалось подготовить фото. Попробуй ещё раз.')}
 };
+const BINGO_SERVER='https://nos-nard-bingo.spidervanya11.workers.dev';
+let uploadedBingoUrl='';
+let uploadPromise=null;
+async function uploadLatestBingo(){
+ const dataUrl=window.latestBingoDataUrl;
+ if(!dataUrl) throw new Error('Сначала создай фото бинго');
+ if(uploadedBingoUrl) return uploadedBingoUrl;
+ if(uploadPromise) return uploadPromise;
+ uploadPromise=(async()=>{
+  const res=await fetch(BINGO_SERVER+'/upload',{
+   method:'POST',headers:{'Content-Type':'application/json'},
+   body:JSON.stringify({image:dataUrl})
+  });
+  const result=await res.json();
+  if(!res.ok||!result.success||!result.url) throw new Error(result.error||'Ошибка загрузки');
+  uploadedBingoUrl=result.url;
+  return uploadedBingoUrl;
+ })();
+ try{return await uploadPromise}finally{uploadPromise=null}
+}
+
 document.getElementById('saveImageBtn').onclick=async()=>{
  const dataUrl=window.latestBingoDataUrl;
  if(!dataUrl){toast('Сначала создай фото бинго');return}
  const filename=window.latestBingoFilename||'nos-nard-bingo-2026.png';
  const btn=document.getElementById('saveImageBtn');
- btn.disabled=true;btn.textContent='Подготавливаю фото…';
+ btn.disabled=true;btn.textContent='Загружаю фото…';
  try{
-  const response=await fetch(dataUrl);
-  const blob=await response.blob();
-  const file=new File([blob],filename,{type:'image/png'});
-  // On supported phones, the native share sheet can save the image to Photos/Gallery.
-  if(navigator.share && navigator.canShare && navigator.canShare({files:[file]})){
-   btn.textContent='Открой меню сохранения…';
-   try{
-    await navigator.share({files:[file],title:'Моё Бинго 2026'});
-    toast('Если нужно, выбери «Сохранить изображение»');
-    return;
-   }catch(err){
-    if(err && err.name==='AbortError') return;
-    console.warn('File sharing unavailable; using local download fallback',err);
-   }
-  }
-  // No server: download the locally generated PNG as a Blob URL.
-  const objectUrl=URL.createObjectURL(blob);
+  const remoteUrl=await uploadLatestBingo();
   const link=document.createElement('a');
-  link.href=objectUrl;link.download=filename;link.rel='noopener';
-  link.style.display='none';document.body.appendChild(link);link.click();link.remove();
-  // Keep the full-size image visible for the mobile long-press Save Image fallback.
-  const img=document.getElementById('previewImage');
-  img.src=objectUrl;img.style.touchAction='pan-y';
-  toast('Фото подготовлено: если загрузка не началась, удерживай картинку и выбери сохранение');
-  setTimeout(()=>URL.revokeObjectURL(objectUrl),120000);
+  link.href=remoteUrl;link.download=filename;link.rel='noopener';
+  link.target='_blank';document.body.appendChild(link);link.click();link.remove();
+  toast('Фото готово! Если загрузка не началась, открой картинку и сохрани её.');
  }catch(err){
   console.error(err);
-  toast('Не удалось сохранить автоматически. Удерживай фото для сохранения');
- }finally{
-  btn.disabled=false;btn.textContent='Сохранить фото';
- }
+  // Keep a local fallback if the server is temporarily unavailable.
+  try{
+   const blob=await (await fetch(dataUrl)).blob();
+   const objectUrl=URL.createObjectURL(blob);
+   const link=document.createElement('a');link.href=objectUrl;link.download=filename;
+   document.body.appendChild(link);link.click();link.remove();
+   document.getElementById('previewImage').src=objectUrl;
+   toast('Сервер недоступен — подготовлена локальная загрузка');
+   setTimeout(()=>URL.revokeObjectURL(objectUrl),120000);
+  }catch(fallbackError){toast('Не удалось сохранить фото. Попробуй ещё раз.')}
+ }finally{btn.disabled=false;btn.textContent='Сохранить фото'}
 };
+
 document.getElementById('shareImageBtn').onclick=async()=>{
  const dataUrl=window.latestBingoDataUrl;
  if(!dataUrl){toast('Сначала создай фото бинго');return}
- const btn=document.getElementById('shareImageBtn');
  try{
-  // Build the image synchronously so the native share sheet is called during the tap gesture.
-  const parts=dataUrl.split(',');
-  const binary=atob(parts[1]);
-  const bytes=new Uint8Array(binary.length);
-  for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);
-  const file=new File([bytes],window.latestBingoFilename||'nos-nard-bingo-2026.png',{type:'image/png'});
+  // The image upload starts when the preview is generated, so this normally uses a ready URL.
+  const remoteUrl=await uploadLatestBingo();
+  const imageResponse=await fetch(remoteUrl);
+  if(!imageResponse.ok) throw new Error('Не удалось получить фото');
+  const blob=await imageResponse.blob();
+  const file=new File([blob],window.latestBingoFilename||'nos-nard-bingo-2026.png',{type:'image/png'});
   if(navigator.share && navigator.canShare && navigator.canShare({files:[file]})){
    await navigator.share({files:[file],title:'Моё Бинго 2026',text:'Моё Бинго 2026 💜'});
   }else if(navigator.share){
-   await navigator.share({title:'Моё Бинго 2026',text:'Посмотри моё Бинго 2026 💜'});
-   toast('Этот браузер не поддерживает отправку фото напрямую');
+   await navigator.share({title:'Моё Бинго 2026',text:'Моё бинго 2026: '+remoteUrl});
   }else{
-   toast('Поделиться фото можно через системное меню телефона');
+   await navigator.clipboard.writeText(remoteUrl);
+   toast('Ссылка на фото скопирована');
   }
  }catch(err){
-  if(!err||err.name!=='AbortError'){console.error(err);toast('Не удалось открыть меню отправки')}
+  if(!err||err.name!=='AbortError'){
+   console.error(err);
+   toast('Не удалось поделиться. Попробуй сначала сохранить фото.');
+  }
  }
 };
 document.getElementById('closePreview').onclick=()=>{const m=document.getElementById('previewModal');m.classList.add('hidden');m.style.display='';};
