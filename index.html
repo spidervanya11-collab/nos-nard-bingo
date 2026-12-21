@@ -141,27 +141,39 @@ document.getElementById('saveImageBtn').onclick=async()=>{
   btn.textContent='Сохранить фото';
  }
 };
-document.getElementById('shareImageBtn').onclick=async()=>{
+document.getElementById('shareImageBtn').onclick=()=>{
  const dataUrl=window.latestBingoDataUrl;
  if(!dataUrl){toast('Сначала создай фото бинго');return}
- const btn=document.getElementById('shareImageBtn');
  try{
-  // Build the image synchronously so the native share sheet is called during the tap gesture.
+  // Convert the PNG synchronously so the share menu is opened directly from the tap.
   const parts=dataUrl.split(',');
   const binary=atob(parts[1]);
   const bytes=new Uint8Array(binary.length);
   for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);
   const file=new File([bytes],window.latestBingoFilename||'nos-nard-bingo-2026.png',{type:'image/png'});
   if(navigator.share && navigator.canShare && navigator.canShare({files:[file]})){
-   await navigator.share({files:[file],title:'Моё Бинго 2026',text:'Моё Бинго 2026 💜'});
-  }else if(navigator.share){
-   await navigator.share({title:'Моё Бинго 2026',text:'Посмотри моё Бинго 2026 💜'});
-   toast('Этот браузер не поддерживает отправку фото напрямую');
+   navigator.share({files:[file],title:'Nos Nard — Бинго 2026',text:'Моё бинго 2026 💜'})
+    .catch(err=>{if(err.name!=='AbortError'){console.error(err);toast('Не удалось поделиться фото')}});
+   return;
+  }
+  if(navigator.share){
+   navigator.share({title:'Nos Nard — Бинго 2026',text:'Моё бинго 2026 💜',url:location.href})
+    .catch(err=>{if(err.name!=='AbortError'){console.error(err);toast('Не удалось открыть меню «Поделиться»')}});
+   toast('Отправка фото не поддерживается этим браузером — отправлена ссылка на бинго');
+   return;
+  }
+  // Fallback: open the generated picture so it can be saved or shared manually.
+  const imageWindow=window.open();
+  if(imageWindow){
+   imageWindow.document.write('<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>Моё бинго 2026</title><img style="display:block;max-width:100%;height:auto;margin:auto" src="'+dataUrl+'" alt="Моё бинго 2026">');
+   imageWindow.document.close();
+   toast('Удерживай изображение, чтобы сохранить или поделиться');
   }else{
-   toast('Поделиться фото можно через системное меню телефона');
+   toast('Браузер заблокировал окно. Разреши всплывающие окна или открой фото отдельно.');
   }
  }catch(err){
-  if(!err||err.name!=='AbortError'){console.error(err);toast('Не удалось открыть меню отправки')}
+  console.error(err);
+  toast('Не удалось открыть меню «Поделиться»');
  }
 };
 document.getElementById('closePreview').onclick=()=>{const m=document.getElementById('previewModal');m.classList.add('hidden');m.style.display='';};
